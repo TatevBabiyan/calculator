@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Calculator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      min-height: 100dvh;
+      background: linear-gradient(135deg, rgb(15,25,41) 0%, rgb(25,46,66) 100%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 420px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 12px 20px;
+      gap: 0;
+    }
+
+    .spacer-top { flex: 1; min-height: 10px; }
+    .spacer-mid  { flex: 0; min-height: 8px; }
+
+    /* ── Expression bar ── */
+    .expression {
+      text-align: right;
+      padding: 0 8px;
+      font-size: 15px;
+      font-weight: 300;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      color: rgba(255,255,255,0.45);
+      min-height: 22px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: rtl;
+    }
+
+    /* ── Main display ── */
+    .display-wrap {
+      margin: 6px 4px 0;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.055);
+      padding: 14px 18px;
+      position: relative;
+      transition: box-shadow 0.15s ease;
+    }
+    .display-wrap::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      padding: 1.5px;
+      background: linear-gradient(90deg, #ff3cac, #2979ff, #00d4ff, #a855f7);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0.6;
+      transition: opacity 0.15s ease;
+    }
+    .display-wrap.flash::before { opacity: 1; }
+    .display-wrap.flash { box-shadow: 0 0 28px rgba(0,212,255,0.55); }
+
+    .display {
+      font-size: 52px;
+      font-weight: 700;
+      color: #fff;
+      text-align: right;
+      line-height: 1.1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ── Button grid ── */
+    .grid {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 12px;
+    }
+    .row {
+      display: flex;
+      gap: 9px;
+    }
+
+    /* ── Buttons ── */
+    button.calc-btn {
+      height: 62px;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: 600;
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      -webkit-user-select: none;
+      user-select: none;
+      flex-shrink: 0;
+      width: 66px;
+    }
+    button.calc-btn.wide {
+      flex: 1;
+      width: auto;
+    }
+    button.calc-btn.small-label {
+      font-size: 15px;
+    }
+
+    button.calc-btn:active, button.calc-btn.pressed {
+      transform: scale(0.93);
+    }
+
+    /* colour themes */
+    .btn-num    { background: linear-gradient(135deg, rgb(38,64,89), rgb(25,46,71)); box-shadow: 0 4px 12px rgba(38,64,89,0.5); }
+    .btn-op     { background: linear-gradient(135deg, #ff668a, #cc33cc); box-shadow: 0 4px 12px rgba(255,102,138,0.5); }
+    .btn-fn     { background: linear-gradient(135deg, #33ccbb, #1a7fcc); box-shadow: 0 4px 12px rgba(51,204,187,0.5); }
+    .btn-eq     { background: linear-gradient(135deg, #3399ff, #9933ff); box-shadow: 0 4px 16px rgba(51,153,255,0.55); }
+    .btn-clear  { background: linear-gradient(135deg, #ff5959, #cc1a66); box-shadow: 0 4px 12px rgba(255,89,89,0.5); }
+    .btn-hist   { background: linear-gradient(135deg, #6655ee, #3322bb); box-shadow: 0 4px 12px rgba(102,85,238,0.5); }
+
+    button.calc-btn:active { box-shadow: 0 1px 4px rgba(0,0,0,0.3) !important; }
+
+    /* ── History overlay ── */
+    .history-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .history-overlay.open {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .history-sheet {
+      width: 100%;
+      max-width: 420px;
+      max-height: 70dvh;
+      background: rgb(18,28,43);
+      border-radius: 24px 24px 0 0;
+      display: flex;
+      flex-direction: column;
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+    }
+    .history-overlay.open .history-sheet {
+      transform: translateY(0);
+    }
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 20px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .history-title { font-size: 22px; font-weight: 700; color: #fff; }
+    .history-close { color: #00d4ff; font-size: 16px; background: none; border: none; cursor: pointer; font-weight: 600; }
+    .history-clear { color: #ff3cac; font-size: 16px; background: none; border: none; cursor: pointer; font-weight: 600; }
+    .history-list { overflow-y: auto; flex: 1; padding: 10px 16px 30px; }
+    .history-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 40px 0;
+      color: rgba(255,255,255,0.3);
+      font-size: 17px;
+    }
+    .history-empty svg { opacity: 0.25; }
+    .history-item {
+      background: rgba(255,255,255,0.055);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 14px 18px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.15s;
+    }
+    .history-item:hover { background: rgba(255,255,255,0.09); }
+    .history-item .expr  { font-size: 13px; color: rgba(255,255,255,0.5); font-family: monospace; }
+    .history-item .res   { font-size: 26px; font-weight: 700; color: #fff; margin-top: 2px; }
+    .history-item-arrow  { color: rgba(0,212,255,0.6); font-size: 20px; flex-shrink: 0; margin-left: 12px; }
+
+    @media (max-height: 680px) {
+      button.calc-btn { height: 52px; font-size: 17px; }
+      .display { font-size: 40px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <div class="spacer-top"></div>
+
+  <div class="expression" id="expr">&nbsp;</div>
+
+  <div class="display-wrap" id="displayWrap">
+    <div class="display" id="display">0</div>
+  </div>
+
+  <div class="spacer-mid"></div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- History sheet -->
+<div class="history-overlay" id="histOverlay">
+  <div class="history-sheet">
+    <div class="history-header">
+      <span class="history-title">History</span>
+      <div style="display:flex;gap:16px">
+        <button class="history-clear" id="histClear">Clear</button>
+        <button class="history-close" id="histClose">Close</button>
+      </div>
+    </div>
+    <div class="history-list" id="histList"></div>
+  </div>
+</div>
+
+<script>
+// ── Layout ──────────────────────────────────────────────────
+const ROWS = [
+  ['sin','cos','tan','log','⌫'],
+  ['7','8','9','/','*'],
+  ['4','5','6','-','+'],
+  ['1','2','3','x²','xʸ'],
+  ['0','.','%','√','='],
+  ['C','( )','History']
+];
+
+const OPERATORS  = new Set(['+','-','*','/','xʸ']);
+const FUNCTIONS  = new Set(['sin','cos','tan','log','x²','√','%','⌫']);
+const WIDE_BTNS  = new Set(['C','History','( )']);
+
+function btnClass(lbl) {
+  if (lbl === '=')        return 'calc-btn btn-eq';
+  if (OPERATORS.has(lbl)) return 'calc-btn btn-op';
+  if (FUNCTIONS.has(lbl)) return 'calc-btn btn-fn';
+  if (lbl === 'C')        return 'calc-btn btn-clear';
+  if (lbl === 'History')  return 'calc-btn btn-hist small-label';
+  return 'calc-btn btn-num';
+}
+
+const grid = document.getElementById('grid');
+ROWS.forEach(row => {
+  const rowEl = document.createElement('div');
+  rowEl.className = 'row';
+  row.forEach(lbl => {
+    const btn = document.createElement('button');
+    btn.className = btnClass(lbl) + (WIDE_BTNS.has(lbl) ? ' wide' : '');
+    if (lbl === '( )') btn.classList.add('small-label');
+    btn.textContent = lbl;
+    btn.addEventListener('pointerdown', () => { btn.classList.add('pressed'); });
+    btn.addEventListener('pointerup',   () => { btn.classList.remove('pressed'); pressButton(lbl); });
+    btn.addEventListener('pointerleave',() => { btn.classList.remove('pressed'); });
+    rowEl.appendChild(btn);
+  });
+  grid.appendChild(rowEl);
+});
+
+// ── State ────────────────────────────────────────────────────
+let displayVal    = '';
+let expressionVal = '';
+let justCalc      = false;
+let history       = [];
+
+const displayEl  = document.getElementById('display');
+const exprEl     = document.getElementById('expr');
+const displayWrap= document.getElementById('displayWrap');
+
+function updateUI() {
+  displayEl.textContent  = displayVal || '0';
+  exprEl.textContent     = expressionVal || ' ';
+  // auto-scale font
+  const len = (displayVal || '0').length;
+  displayEl.style.fontSize = len > 12 ? '28px' : len > 9 ? '36px' : len > 6 ? '44px' : '52px';
+}
+
+function flash() {
+  displayWrap.classList.add('flash');
+  setTimeout(() => displayWrap.classList.remove('flash'), 140);
+}
+
+// ── Expression evaluator ─────────────────────────────────────
+function evaluateExpression(expr) {
+  // Tokenise
+  const tokens = [];
+  let i = 0;
+  while (i < expr.length) {
+    const c = expr[i];
+    if (/[\d.]/.test(c)) {
+      let num = c; i++;
+      while (i < expr.length && /[\d.]/.test(expr[i])) { num += expr[i]; i++; }
+      if (i < expr.length && expr[i] === '%') { tokens.push(num); tokens.push('%'); i++; }
+      else tokens.push(num);
+    } else if ('+-*/^()%'.includes(c)) {
+      tokens.push(c); i++;
+    } else { i++; }
+  }
+
+  // Resolve % to /100
+  const processed = [];
+  for (let t = 0; t < tokens.length; t++) {
+    if (tokens[t] === '%') {
+      const last = processed[processed.length - 1];
+      if (last !== undefined && !isNaN(last)) {
+        processed[processed.length - 1] = String(parseFloat(last) / 100);
+      }
+    } else processed.push(tokens[t]);
+  }
+
+  // Recursive descent parser
+  let pos = 0;
+  function peek()    { return pos < processed.length ? processed[pos] : null; }
+  function consume() { return pos < processed.length ? processed[pos++] : null; }
+
+  function parseExpr() {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+  function parseTerm() {
+    let left = parsePower();
+    if (left === null) return null;
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const right = parsePower();
+      if (right === null) return null;
+      if (op === '/' && right === 0) return null;
+      left = op === '*' ? left * right : left / right;
+    }
+    return left;
+  }
+  function parsePower() {
+    const base = parseUnary();
+    if (base === null) return null;
+    if (peek() === '^') { consume(); const exp = parseUnary(); if (exp === null) return null; return Math.pow(base, exp); }
+    return base;
+  }
+  function parseUnary() {
+    if (peek() === '-') { consume(); const v = parseAtom(); return v === null ? null : -v; }
+    return parseAtom();
+  }
+  function parseAtom() {
+    const t = consume();
+    if (t === null) return null;
+    if (t === '(') { const v = parseExpr(); consume(); return v; }
+    const n = parseFloat(t);
+    return isNaN(n) ? null : n;
+  }
+
+  return parseExpr();
+}
+
+// ── Format result ─────────────────────────────────────────────
+function formatResult(val) {
+  if (!isFinite(val)) return val > 0 ? '∞' : val < 0 ? '-∞' : 'NaN';
+  if (Number.isNaN(val)) return 'Not a number';
+  if (val === Math.round(val) && Math.abs(val) < 1e15) return String(Math.round(val));
+  return parseFloat(val.toPrecision(10)).toString();
+}
+
+// ── Button handler ────────────────────────────────────────────
+function pressButton(value) {
+  flash();
+  // vibrate on supported devices
+  if (navigator.vibrate) navigator.vibrate(10);
+
+  switch (value) {
+    case 'C':
+      displayVal = ''; expressionVal = ''; justCalc = false; break;
+
+    case '⌫':
+      if (justCalc) { displayVal = ''; expressionVal = ''; justCalc = false; }
+      else { displayVal = displayVal.slice(0,-1); expressionVal = expressionVal.slice(0,-1); }
+      break;
+
+    case '=': calculate(); break;
+
+    case 'History': openHistory(); break;
+
+    case '( )': {
+      const opens  = (expressionVal.match(/\(/g) || []).length;
+      const closes = (expressionVal.match(/\)/g) || []).length;
+      const add = (opens > closes && displayVal) ? ')' : '(';
+      displayVal    += add;
+      expressionVal += add;
+      break;
+    }
+
+    case 'sin': case 'cos': case 'tan': case 'log':
+    case 'x²':  case '√':   case '%':
+      applyFunction(value); return;
+
+    case 'xʸ':
+      if (justCalc) justCalc = false;
+      if (/[\+\-\*\/\^]$/.test(expressionVal)) break;
+      expressionVal += '^'; displayVal += '^'; break;
+
+    case '+': case '-': case '*': case '/':
+      if (justCalc) justCalc = false;
+      if (/[\+\-\*\/\^]$/.test(expressionVal)) { expressionVal = expressionVal.slice(0,-1); displayVal = displayVal.slice(0,-1); }
+      expressionVal += value; displayVal += value; break;
+
+    default:
+      if (justCalc) {
+        displayVal = value; expressionVal = value; justCalc = false;
+      } else {
+        if (value === '.') {
+          const lastNum = expressionVal.split(/[\+\-\*\/\^\(\)]/).pop() || '';
+          if (lastNum.includes('.')) break;
+        }
+        displayVal    += value;
+        expressionVal += value;
+      }
+  }
+  updateUI();
+}
+
+function applyFunction(fn) {
+  const lastNum = displayVal.split(/[\+\-\*\/\^\(\)]/).pop() || '';
+  const val = parseFloat(lastNum);
+  if (isNaN(val)) return;
+
+  let result, label;
+  switch (fn) {
+    case 'sin': result = Math.sin(val * Math.PI / 180); label = `sin(${val})`; break;
+    case 'cos': result = Math.cos(val * Math.PI / 180); label = `cos(${val})`; break;
+    case 'tan': result = Math.tan(val * Math.PI / 180); label = `tan(${val})`; break;
+    case 'log': result = Math.log10(val);               label = `log(${val})`; break;
+    case 'x²':  result = val * val;                     label = `(${val})²`;   break;
+    case '√':   result = Math.sqrt(val);                label = `√(${val})`;   break;
+    case '%':   result = val / 100;                     label = `${val}%`;     break;
+  }
+  if (result === undefined || !isFinite(result)) return;
+  const formatted = formatResult(result);
+  history.unshift({ expression: label, result: formatted });
+  displayVal = formatted; expressionVal = formatted; justCalc = true;
+  updateUI();
+}
+
+function calculate() {
+  if (!expressionVal) return;
+  const result = evaluateExpression(expressionVal);
+  if (result !== null && isFinite(result)) {
+    const formatted = formatResult(result);
+    history.unshift({ expression: expressionVal, result: formatted });
+    displayVal = formatted;
+    justCalc = true;
+  } else {
+    displayVal = 'Error'; expressionVal = ''; justCalc = true;
+  }
+  updateUI();
+}
+
+// ── History ───────────────────────────────────────────────────
+const overlay  = document.getElementById('histOverlay');
+const histList = document.getElementById('histList');
+
+function openHistory() {
+  renderHistory();
+  overlay.classList.add('open');
+}
+function closeHistory() { overlay.classList.remove('open'); }
+
+document.getElementById('histClose').addEventListener('click', closeHistory);
+overlay.addEventListener('click', e => { if (e.target === overlay) closeHistory(); });
+
+document.getElementById('histClear').addEventListener('click', () => {
+  history = []; closeHistory();
+});
+
+function renderHistory() {
+  if (history.length === 0) {
+    histList.innerHTML = `<div class="history-empty">
+      <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        <path d="M3.05 11a9 9 0 1 1 .5 4"/>
+        <polyline points="3 8 3 11 6 11"/>
+      </svg>
+      No history yet</div>`;
+    return;
+  }
+  histList.innerHTML = history.map((item, idx) => `
+    <div class="history-item" data-idx="${idx}">
+      <div>
+        <div class="expr">${escHtml(item.expression)}</div>
+        <div class="res">${escHtml(item.result)}</div>
+      </div>
+      <span class="history-item-arrow">↩</span>
+    </div>`).join('');
+
+  histList.querySelectorAll('.history-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.idx);
+      displayVal    = history[idx].result;
+      expressionVal = history[idx].expression + ' =';
+      justCalc      = true;
+      updateUI();
+      closeHistory();
+    });
+  });
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Init ──────────────────────────────────────────────────────
+updateUI();
+</script>
+</body>
+</html>
